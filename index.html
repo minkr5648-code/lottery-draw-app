@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>텐트 번호 추첨기</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind (JIT, no build step needed) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Base styles / animations -->
+    <style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0f1120;
+  font-family: "Inter", sans-serif;
+}
+
+.font-display {
+  font-family: "Space Grotesk", sans-serif;
+}
+
+@keyframes spin-ring {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.4) rotate(-6deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes popup-in {
+  0% {
+    transform: scale(0.6) translateY(20px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.pop {
+  animation: pop-in 0.35s ease;
+}
+
+.popup-pop {
+  animation: popup-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+::selection {
+  background: #e8b94d;
+  color: #0f1120;
+}
+
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- React (UMD builds, no bundler needed) -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- In-browser JSX compiler -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- App code: kept inert (text/plain) and transformed manually below with the
+         classic JSX runtime, so no "import react/jsx-runtime" gets injected -->
+    <script type="text/plain" id="app-source">
+const { useState, useMemo, useRef, useCallback } = React;
+
+// Lightweight inline icon set (feather/lucide-style) so no npm/bundler is needed.
+function Icon({ children, size = 16, style, ...props }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ display: "inline-block", verticalAlign: "middle", flexShrink: 0, ...style }}
+      {...props}
+    >
+      {children}
+    </svg>
+  );
+}
+const Users = (props) => (
+  <Icon {...props}>
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </Icon>
+);
+const Star = (props) => (
+  <Icon {...props}>
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 6.91-1.01L12 2z" />
+  </Icon>
+);
+const X = (props) => (
+  <Icon {...props}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </Icon>
+);
+const RotateCcw = (props) => (
+  <Icon {...props}>
+    <path d="M3 12a9 9 0 1 0 2.64-6.36" />
+    <path d="M3 4v5h5" />
+  </Icon>
+);
+const Sparkles = (props) => (
+  <Icon {...props}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2" />
+  </Icon>
+);
+const Check = (props) => (
+  <Icon {...props}>
+    <path d="M20 6 9 17l-5-5" />
+  </Icon>
+);
+const ArrowLeft = (props) => (
+  <Icon {...props}>
+    <path d="M19 12H5" />
+    <path d="m12 19-7-7 7-7" />
+  </Icon>
+);
+const Shuffle = (props) => (
+  <Icon {...props}>
+    <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.8-1.1 2-1.7 3.3-1.7H22" />
+    <path d="m18 2 4 4-4 4" />
+    <path d="M2 6h1.4c1.3 0 2.5.6 3.3 1.7l.8 1.1" />
+    <path d="m18 14 4 4-4 4" />
+    <path d="M8.6 15.3c.8 1.1 2 1.7 3.3 1.7H22" />
+  </Icon>
+);
+
+const GROUP_COLORS = [
+  "#5EC8D8", "#F2789F", "#8B7FE8", "#7FD88B",
+  "#E8A15E", "#6FA8DC", "#E85E7A", "#B08FE0",
+];
+
+const MAX_COUNT = 45;
+
+const CATS = [
+  { key: "single", label: "단일 뽑기", kind: "single", accent: "#E8B94D", always: true },
+  { key: "group", label: "그룹 뽑기", kind: "group", accent: "#E8B94D", always: true },
+  { key: "snoringSingle", label: "★ 단일 뽑기", kind: "single", accent: "#FFD23F", always: false },
+  { key: "snoringGroup", label: "★ 그룹 뽑기", kind: "group", accent: "#FFD23F", always: false },
+];
+
+function shuffleIndex(len) {
+  return Math.floor(Math.random() * len);
+}
+
+function emptyByCat() {
+  return { single: [], group: [], snoringSingle: [], snoringGroup: [] };
+}
+
+function LotteryDrawApp() {
+  // ---------- phase ----------
+  const [phase, setPhase] = useState("setup"); // setup | config | draw
+
+  // ---------- setup ----------
+  const [countInput, setCountInput] = useState(20);
+  const [totalCount, setTotalCount] = useState(0);
+  const numbers = useMemo(
+    () => Array.from({ length: totalCount }, (_, i) => i + 1),
+    [totalCount]
+  );
+
+  // ---------- config ----------
+  const [mode, setMode] = useState("none"); // none | group | snoring
+  const [groups, setGroups] = useState([]); // {id, numbers:[], color}
+  const [groupIdCounter, setGroupIdCounter] = useState(1);
+  const [selecting, setSelecting] = useState([]);
+  const [snoring, setSnoring] = useState(() => new Set());
+  const [excluded, setExcluded] = useState(() => new Set());
+
+  const numberToGroup = useMemo(() => {
+    const m = new Map();
+    groups.forEach((g) => g.numbers.forEach((n) => m.set(n, g)));
+    return m;
+  }, [groups]);
+
+  // ---------- draw ----------
+  const [pools, setPools] = useState(emptyByCat());
+  const [totals, setTotals] = useState({ single: 0, group: 0, snoringSingle: 0, snoringGroup: 0 });
+  const [drawnMap, setDrawnMap] = useState(emptyByCat());
+  const [drawingCat, setDrawingCat] = useState(null);
+  const [spinNum, setSpinNum] = useState(1);
+  const [confettiKey, setConfettiKey] = useState(0);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [resultPopup, setResultPopup] = useState(null); // { catKey, item }
+  const [excludedItems, setExcludedItems] = useState([]);
+  const [excludedPopup, setExcludedPopup] = useState(null);
+  const [showExcluded, setShowExcluded] = useState(false);
+
+  const audioCtxRef = useRef(null);
+  const spinTimerRef = useRef(null);
+  const titleTapCountRef = useRef(0);
+  const titleTapTimerRef = useRef(null);
+
+  const handleTitleTap = useCallback(() => {
+    titleTapCountRef.current += 1;
+    if (titleTapTimerRef.current) clearTimeout(titleTapTimerRef.current);
+    if (titleTapCountRef.current >= 3) {
+      setShowExcluded((prev) => !prev);
+      titleTapCountRef.current = 0;
+      return;
+    }
+    titleTapTimerRef.current = setTimeout(() => {
+      titleTapCountRef.current = 0;
+    }, 600);
+  }, []);
+
+  const excludedSnoringCount = useMemo(() => {
+    let c = 0;
+    snoring.forEach(() => c++);
+    return c;
+  }, [snoring]);
+
+  const excludeFilterCount = useMemo(() => excluded.size, [excluded]);
+
+  // ---------- setup handlers ----------
+  function handleGenerate() {
+    const n = Math.max(1, Math.min(MAX_COUNT, Number(countInput) || 0));
+    setCountInput(n);
+    setTotalCount(n);
+    setGroups([]);
+    setSelecting([]);
+    setSnoring(new Set());
+    setExcluded(new Set());
+    setMode("none");
+    setPhase("config");
+  }
+
+  function resetAll() {
+    setPhase("setup");
+    setTotalCount(0);
+    setGroups([]);
+    setSelecting([]);
+    setSnoring(new Set());
+    setExcluded(new Set());
+    setMode("none");
+    setPools(emptyByCat());
+    setTotals({ single: 0, group: 0, snoringSingle: 0, snoringGroup: 0 });
+    setDrawnMap(emptyByCat());
+    setResultPopup(null);
+    setExcludedItems([]);
+    setExcludedPopup(null);
+    setShowExcluded(false);
+  }
+
+  function goBack() {
+    if (phase === "draw") {
+      // Return to config, clearing the in-progress draw so it can be restarted cleanly
+      setPools(emptyByCat());
+      setTotals({ single: 0, group: 0, snoringSingle: 0, snoringGroup: 0 });
+      setDrawnMap(emptyByCat());
+      setDrawingCat(null);
+      setResultPopup(null);
+      setExcludedItems([]);
+      setExcludedPopup(null);
+      setPhase("config");
+    } else if (phase === "config") {
+      setPhase("setup");
+    }
+  }
+
+  // ---------- config handlers ----------
+  function toggleMode(next) {
+    setSelecting([]);
+    setMode((cur) => (cur === next ? "none" : next));
+  }
+
+  function handleNumberClick(n) {
+    if (mode === "group") {
+      if (numberToGroup.has(n)) return;
+      setSelecting((prev) =>
+        prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]
+      );
+    } else if (mode === "snoring") {
+      setSnoring((prev) => {
+        const next = new Set(prev);
+        if (next.has(n)) next.delete(n);
+        else next.add(n);
+        return next;
+      });
+    } else if (mode === "exclude") {
+      setExcluded((prev) => {
+        const next = new Set(prev);
+        if (next.has(n)) next.delete(n);
+        else next.add(n);
+        return next;
+      });
+    }
+  }
+
+  function confirmGroup() {
+    if (selecting.length < 2) return;
+    const color = GROUP_COLORS[groups.length % GROUP_COLORS.length];
+    const newGroup = {
+      id: groupIdCounter,
+      numbers: [...selecting].sort((a, b) => a - b),
+      color,
+    };
+    setGroups((prev) => [...prev, newGroup]);
+    setGroupIdCounter((c) => c + 1);
+    setSelecting([]);
+  }
+
+  function removeGroup(id) {
+    setGroups((prev) => prev.filter((g) => g.id !== id));
+  }
+
+  function startDraw() {
+    // Split out anything touched by the exclude filter first — a group is
+    // excluded entirely if even one of its numbers is marked excluded.
+    const excludedGroups = groups.filter((g) => g.numbers.some((n) => excluded.has(n)));
+    const availableGroups = groups.filter((g) => !g.numbers.some((n) => excluded.has(n)));
+
+    const ungrouped = numbers.filter((n) => !numberToGroup.has(n));
+    const excludedSingles = ungrouped.filter((n) => excluded.has(n));
+    const availableSingles = ungrouped.filter((n) => !excluded.has(n));
+
+    const singles = availableSingles.filter((n) => !snoring.has(n));
+    const snoringSingles = availableSingles.filter((n) => snoring.has(n));
+
+    const normalGroups = availableGroups.filter((g) => !g.numbers.some((n) => snoring.has(n)));
+    const snoringGroupsArr = availableGroups.filter((g) => g.numbers.some((n) => snoring.has(n)));
+
+    const sPool = singles.map((n) => ({ id: `s-${n}`, number: n }));
+    const gPool = normalGroups.map((g) => ({ id: `g-${g.id}`, numbers: g.numbers, color: g.color }));
+    const ssPool = snoringSingles.length >= 2
+      ? snoringSingles.map((n) => ({ id: `ss-${n}`, number: n }))
+      : [];
+    const sgPool = snoringGroupsArr.length >= 2
+      ? snoringGroupsArr.map((g) => ({ id: `sg-${g.id}`, numbers: g.numbers, color: g.color }))
+      : [];
+
+    const newPools = { single: sPool, group: gPool, snoringSingle: ssPool, snoringGroup: sgPool };
+    setPools(newPools);
+    setTotals({
+      single: sPool.length,
+      group: gPool.length,
+      snoringSingle: ssPool.length,
+      snoringGroup: sgPool.length,
+    });
+    setDrawnMap(emptyByCat());
+    setResultPopup(null);
+
+    const exSingleItems = excludedSingles.map((n) => ({
+      id: `ex-s-${n}`,
+      kind: "single",
+      number: n,
+      starred: snoring.has(n),
+    }));
+    const exGroupItems = excludedGroups.map((g) => ({
+      id: `ex-g-${g.id}`,
+      kind: "group",
+      numbers: g.numbers,
+      color: g.color,
+      starred: g.numbers.some((n) => snoring.has(n)),
+    }));
+    setExcludedItems([...exSingleItems, ...exGroupItems]);
+    setExcludedPopup(null);
+
+    setPhase("draw");
+  }
+
+  // ---------- draw logic ----------
+  function playChime() {
+    try {
+      const ctx =
+        audioCtxRef.current ||
+        (audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)());
+      const now = ctx.currentTime;
+      [660, 880, 1320].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, now + i * 0.08);
+        gain.gain.linearRampToValueAtTime(0.16, now + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.32);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.34);
+      });
+    } catch (e) {}
+  }
+
+  const drawNext = useCallback(
+    (catKey) => {
+      if (drawingCat || resultPopup) return;
+      const pool = pools[catKey];
+      if (!pool || pool.length === 0) return;
+
+      setDrawingCat(catKey);
+      spinTimerRef.current = setInterval(() => {
+        setSpinNum(Math.floor(Math.random() * Math.max(totalCount, 1)) + 1);
+      }, 70);
+
+      setTimeout(() => {
+        clearInterval(spinTimerRef.current);
+        const idx = shuffleIndex(pool.length);
+        const item = pool[idx];
+        const rest = pool.filter((_, i) => i !== idx);
+
+        setPools((prev) => ({ ...prev, [catKey]: rest }));
+        setDrawnMap((prev) => ({ ...prev, [catKey]: [...prev[catKey], item] }));
+
+        playChime();
+        setDrawingCat(null);
+        setConfettiKey((k) => k + 1);
+        setShowConfetti(true);
+        setTimeout(() => setShowConfetti(false), 1800);
+        setResultPopup({ catKey, item });
+      }, 900);
+    },
+    [drawingCat, resultPopup, pools, totalCount]
+  );
+
+  const activeCats = CATS.filter((c) => c.always || totals[c.key] > 0);
+  const allDone =
+    phase === "draw" &&
+    activeCats.length > 0 &&
+    activeCats.every((c) => totals[c.key] === 0 || pools[c.key].length === 0);
+
+  // ================= RENDER =================
+  return (
+    <div className="min-h-screen w-full" style={{ background: "#0F1120", color: "#F3F1EA" }}>
+      {showConfetti && <Confetti key={confettiKey} />}
+      {resultPopup && (
+        <ResultPopup
+          catKey={resultPopup.catKey}
+          item={resultPopup.item}
+          onClose={() => setResultPopup(null)}
+        />
+      )}
+      {excludedPopup && (
+        <ExcludedItemPopup item={excludedPopup} onClose={() => setExcludedPopup(null)} />
+      )}
+
+      <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
+        <Header phase={phase} onBack={goBack} onReset={resetAll} onTitleTap={handleTitleTap} />
+
+        {phase === "setup" && (
+          <SetupPanel
+            countInput={countInput}
+            setCountInput={setCountInput}
+            onGenerate={handleGenerate}
+          />
+        )}
+
+        {phase === "config" && (
+          <ConfigPanel
+            numbers={numbers}
+            mode={mode}
+            toggleMode={toggleMode}
+            selecting={selecting}
+            handleNumberClick={handleNumberClick}
+            numberToGroup={numberToGroup}
+            snoring={snoring}
+            excluded={excluded}
+            excludeFilterCount={excludeFilterCount}
+            groups={groups}
+            confirmGroup={confirmGroup}
+            removeGroup={removeGroup}
+            excludedSnoringCount={excludedSnoringCount}
+            startDraw={startDraw}
+          />
+        )}
+
+        {phase === "draw" && (
+          <DrawPanel
+            activeCats={activeCats}
+            pools={pools}
+            totals={totals}
+            drawnMap={drawnMap}
+            drawingCat={drawingCat}
+            spinNum={spinNum}
+            resultPopup={resultPopup}
+            drawNext={drawNext}
+            allDone={allDone}
+            excludedItems={excludedItems}
+            onSelectExcluded={(item) => setExcludedPopup(item)}
+            showExcluded={showExcluded}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ================= HEADER =================
+function Header({ phase, onBack, onReset, onTitleTap }) {
+  return (
+    <div className="flex items-start justify-between mb-8">
+      <div>
+        <h1
+          className="font-display text-3xl sm:text-4xl font-bold select-none"
+          style={{ letterSpacing: "-0.02em" }}
+          onClick={onTitleTap}
+        >
+          <span style={{ color: "#E8B94D" }}>텐트</span> 번호 추첨기
+        </h1>
+      </div>
+      {phase !== "setup" && (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border transition hover:brightness-125"
+            style={{ borderColor: "#2A2F4D", color: "#C9CBE0" }}
+          >
+            <ArrowLeft size={13} /> 뒤로
+          </button>
+          <button
+            onClick={onReset}
+            className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border transition hover:brightness-125"
+            style={{ borderColor: "#2A2F4D", color: "#8E92B2" }}
+          >
+            <RotateCcw size={13} /> 처음부터
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ================= SETUP =================
+function SetupPanel({ countInput, setCountInput, onGenerate }) {
+  return (
+    <div
+      className="rounded-2xl p-8 pop"
+      style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}
+    >
+      <p className="text-sm mb-3" style={{ color: "#8E92B2" }}>
+        참가할 번호의 개수를 지정하세요 (1 ~ {MAX_COUNT})
+      </p>
+      <div className="flex gap-3">
+        <input
+          type="number"
+          min={1}
+          max={MAX_COUNT}
+          value={countInput}
+          onChange={(e) => setCountInput(e.target.value)}
+          className="w-28 rounded-lg px-4 py-3 text-lg font-display font-semibold outline-none"
+          style={{ background: "#1F2340", border: "1px solid #2A2F4D", color: "#F3F1EA" }}
+        />
+        <button
+          onClick={onGenerate}
+          className="px-6 py-3 rounded-lg font-semibold text-sm transition hover:brightness-110"
+          style={{ background: "#E8B94D", color: "#171226" }}
+        >
+          번호 생성
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ================= CONFIG =================
+function ConfigPanel({
+  numbers, mode, toggleMode, selecting, handleNumberClick, numberToGroup,
+  snoring, excluded, excludeFilterCount, groups, confirmGroup, removeGroup,
+  excludedSnoringCount, startDraw,
+}) {
+  const singleCount = numbers.filter(
+    (n) => !numberToGroup.has(n) && !snoring.has(n) && !excluded.has(n)
+  ).length;
+
+  return (
+    <div className="space-y-5">
+      {/* Filter toggles + group confirm panel, stuck together at top */}
+      <div
+        className="sticky top-0 z-20 -mx-4 px-4 sm:-mx-0 sm:px-0 pt-3 pb-3 space-y-3"
+        style={{ background: "#0F1120" }}
+      >
+        <div className="flex gap-3">
+          <FilterButton
+            active={mode === "group"}
+            onClick={() => toggleMode("group")}
+            icon={<Users size={15} />}
+            label="그룹 지정"
+            color="#8B7FE8"
+          />
+          <FilterButton
+            active={mode === "snoring"}
+            onClick={() => toggleMode("snoring")}
+            icon={<Star size={15} />}
+            label="★ 지정"
+            color="#FFD23F"
+          />
+          <FilterButton
+            active={mode === "exclude"}
+            onClick={() => toggleMode("exclude")}
+            icon={<X size={15} />}
+            label="제외 지정"
+            color="#FF6B6B"
+          />
+        </div>
+
+        {mode === "group" && (
+          <div
+            className="rounded-xl p-4 flex items-center justify-between flex-wrap gap-3"
+            style={{ background: "#1F2340", border: "1px solid #2A2F4D" }}
+          >
+            <span className="text-sm" style={{ color: "#C9CBE0" }}>
+              선택됨: {selecting.length > 0 ? [...selecting].sort((a, b) => a - b).join(", ") : "없음"}
+              {selecting.length > 0 && selecting.length < 2 && (
+                <span style={{ color: "#8E92B2" }}> · 2개 이상 선택하세요</span>
+              )}
+            </span>
+            <button
+              onClick={confirmGroup}
+              disabled={selecting.length < 2}
+              className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-lg font-semibold transition disabled:opacity-30"
+              style={{ background: "#8B7FE8", color: "#171226" }}
+            >
+              <Check size={13} /> 묶기
+            </button>
+          </div>
+        )}
+
+        {mode === "snoring" && (
+          <div
+            className="rounded-xl p-4 text-sm"
+            style={{ background: "#1F2340", border: "1px solid #2A2F4D", color: "#C9CBE0" }}
+          >
+            ★ 지정: {excludedSnoringCount}개 · 단일/그룹 뽑기에서 제외되며, 조건 충족 시 ★ 전용 뽑기가 열립니다
+          </div>
+        )}
+
+        {mode === "exclude" && (
+          <div
+            className="rounded-xl p-4 text-sm"
+            style={{ background: "#1F2340", border: "1px solid #2A2F4D", color: "#C9CBE0" }}
+          >
+            제외 지정: {excludeFilterCount}개 · 단일/그룹/★ 관계없이 뽑기 대상에서 완전히 제외됩니다
+          </div>
+        )}
+      </div>
+
+      {/* Number grid */}
+      <div
+        className="rounded-2xl p-5"
+        style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}
+      >
+        <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
+          {numbers.map((n) => (
+            <NumberCell
+              key={n}
+              n={n}
+              mode={mode}
+              selected={selecting.includes(n)}
+              group={numberToGroup.get(n)}
+              isSnoring={snoring.has(n)}
+              isExcluded={excluded.has(n)}
+              onClick={() => handleNumberClick(n)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Groups list */}
+      {groups.length > 0 && (
+        <div
+          className="rounded-2xl p-5 space-y-2"
+          style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}
+        >
+          <p className="text-xs font-semibold mb-2" style={{ color: "#8E92B2" }}>
+            생성된 그룹 ({groups.length})
+          </p>
+          {groups.map((g, i) => {
+            const hasSnorer = g.numbers.some((n) => snoring.has(n));
+            const hasExcluded = g.numbers.some((n) => excluded.has(n));
+            return (
+              <div
+                key={g.id}
+                className="flex items-center justify-between rounded-lg px-3 py-2"
+                style={{ background: "#1F2340" }}
+              >
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ background: g.color }} />
+                  <span style={{ color: "#8E92B2" }}>그룹 {i + 1}</span>
+                  <span style={{ color: "#F3F1EA" }}>{g.numbers.join(", ")}</span>
+                  {hasSnorer && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                      style={{ background: "#FFD23F22", color: "#FFD23F", border: "1px solid #FFD23F55" }}
+                    >
+                      ★ 포함
+                    </span>
+                  )}
+                  {hasExcluded && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                      style={{ background: "#FF6B6B22", color: "#FF6B6B", border: "1px solid #FF6B6B55" }}
+                    >
+                      제외됨
+                    </span>
+                  )}
+                </div>
+                <button onClick={() => removeGroup(g.id)} style={{ color: "#8E92B2" }}>
+                  <X size={15} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Summary + start */}
+      <div
+        className="rounded-2xl p-5 flex items-center justify-between flex-wrap gap-4"
+        style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}
+      >
+        <div className="text-xs space-x-4" style={{ color: "#8E92B2" }}>
+          <span>단일 {singleCount}개</span>
+          <span>그룹 {groups.length}개</span>
+          <span>★ {excludedSnoringCount}개</span>
+          <span>제외 {excludeFilterCount}개</span>
+        </div>
+        <button
+          onClick={startDraw}
+          className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold text-sm transition hover:brightness-110"
+          style={{ background: "#E8B94D", color: "#171226" }}
+        >
+          <Shuffle size={15} /> 뽑기 시작하기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FilterButton({ active, onClick, icon, label, color }) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition"
+      style={{
+        background: active ? color : "#171A2E",
+        color: active ? "#171226" : "#C9CBE0",
+        border: `1px solid ${active ? color : "#2A2F4D"}`,
+      }}
+    >
+      {icon} {label}
+    </button>
+  );
+}
+
+function NumberCell({ n, mode, selected, group, isSnoring, isExcluded, onClick }) {
+  const grouped = !!group;
+  let bg = "#1F2340";
+  let borderColor = "#2A2F4D";
+
+  if (selected) {
+    bg = "#2A2F5A";
+    borderColor = "#8B7FE8";
+  }
+  if (grouped) {
+    bg = `${group.color}22`;
+    borderColor = group.color;
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      className="aspect-square rounded-lg text-sm font-display font-semibold transition relative"
+      style={{
+        background: bg,
+        color: "#F3F1EA",
+        border: `2px solid ${isExcluded ? "#FF6B6B" : isSnoring ? "#FFD23F" : borderColor}`,
+        cursor: mode === "none" ? "default" : "pointer",
+        opacity: isExcluded ? 0.4 : mode === "group" && grouped && !selected ? 0.55 : 1,
+        textDecoration: isExcluded ? "line-through" : "none",
+      }}
+    >
+      {n}
+    </button>
+  );
+}
+
+// ================= DRAW =================
+function DrawPanel({
+  activeCats, pools, totals, drawnMap, drawingCat, spinNum, resultPopup, drawNext, allDone,
+  excludedItems, onSelectExcluded, showExcluded,
+}) {
+  return (
+    <div className="space-y-5">
+      {allDone && (
+        <div
+          className="rounded-2xl p-5 text-center font-display font-semibold pop"
+          style={{ background: "#E8B94D22", border: "1px solid #E8B94D", color: "#E8B94D" }}
+        >
+          🎉 모든 추첨이 완료되었습니다!
+        </div>
+      )}
+
+      {drawingCat && (
+        <SpinOverlay
+          label={CATS.find((c) => c.key === drawingCat)?.label}
+          spinNum={spinNum}
+        />
+      )}
+
+      <div className="grid md:grid-cols-2 gap-5">
+        {activeCats.map((cat) => (
+          <DrawColumn
+            key={cat.key}
+            title={cat.label}
+            icon={cat.kind === "group" ? <Users size={15} /> : <Sparkles size={15} />}
+            accent={cat.accent}
+            total={totals[cat.key]}
+            remaining={pools[cat.key].length}
+            drawn={drawnMap[cat.key]}
+            onDraw={() => drawNext(cat.key)}
+            disabled={!!drawingCat || !!resultPopup || pools[cat.key].length === 0}
+            renderItem={(item) =>
+              cat.kind === "group" ? (
+                <>
+                  <span className="w-2.5 h-2.5 rounded-full inline-block mr-2" style={{ background: item.color }} />
+                  <span className="font-display font-bold text-lg">{item.numbers.join(", ")}</span>
+                </>
+              ) : (
+                <span className="font-display font-bold text-lg">{item.number}</span>
+              )
+            }
+          />
+        ))}
+      </div>
+
+      {showExcluded && (
+        <ExcludedSection items={excludedItems} onSelect={onSelectExcluded} />
+      )}
+    </div>
+  );
+}
+
+function ExcludedSection({ items, onSelect }) {
+  if (!items || items.length === 0) return null;
+
+  return (
+    <div className="rounded-2xl p-5" style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}>
+      <div className="flex items-center gap-2 font-display font-semibold text-sm mb-3" style={{ color: "#8E92B2" }}>
+        <X size={15} /> 제외됨 ({items.length})
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => onSelect(item)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm transition hover:brightness-125"
+            style={{
+              background: "#1F2340",
+              border: `1px solid ${item.starred ? "#FFD23F55" : "#FF6B6B55"}`,
+              color: "#C9CBE0",
+            }}
+          >
+            {item.kind === "group" && (
+              <span className="w-2 h-2 rounded-full" style={{ background: item.color }} />
+            )}
+            {item.starred && <Star size={11} style={{ color: "#FFD23F" }} />}
+            <span className="font-display font-semibold">
+              {item.kind === "group" ? item.numbers.join(", ") : item.number}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DrawColumn({ title, icon, accent, total, remaining, drawn, onDraw, disabled, renderItem }) {
+  if (total === 0) {
+    return (
+      <div className="rounded-2xl p-5" style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}>
+        <ColumnHeader title={title} icon={icon} />
+        <p className="text-sm mt-3" style={{ color: "#8E92B2" }}>해당 대상이 없습니다.</p>
+      </div>
+    );
+  }
+
+  const waitingCount = total - drawn.length;
+
+  return (
+    <div className="rounded-2xl p-5" style={{ background: "#171A2E", border: "1px solid #2A2F4D" }}>
+      <ColumnHeader title={title} icon={icon} sub={`${drawn.length} / ${total}`} />
+
+      {drawn.length > 0 && (
+        <div className="space-y-2 my-4">
+          {drawn.map((item, i) => (
+            <RevealRow key={item.id} order={i + 1} accent={accent}>
+              {renderItem(item)}
+            </RevealRow>
+          ))}
+        </div>
+      )}
+
+      {waitingCount > 0 && (
+        <div className="grid grid-cols-6 gap-2 mb-4">
+          {Array.from({ length: waitingCount }).map((_, i) => (
+            <div
+              key={i}
+              className="aspect-square rounded-lg flex items-center justify-center text-xs"
+              style={{ background: "#1F2340", border: "1px solid #2A2F4D", color: "#3D4166" }}
+            >
+              ?
+            </div>
+          ))}
+        </div>
+      )}
+
+      {remaining > 0 && (
+        <button
+          onClick={onDraw}
+          disabled={disabled}
+          className="w-full py-2.5 rounded-lg font-semibold text-sm transition disabled:opacity-40"
+          style={{ background: accent, color: "#171226" }}
+        >
+          뽑기 ({remaining}개 남음)
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ColumnHeader({ title, icon, sub }) {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2 font-display font-semibold text-sm">
+        {icon} {title}
+      </div>
+      {sub && <span className="text-xs" style={{ color: "#8E92B2" }}>{sub}</span>}
+    </div>
+  );
+}
+
+function RevealRow({ order, accent, children }) {
+  return (
+    <div
+      className="flex items-center gap-3 rounded-lg px-3 py-2.5"
+      style={{ background: "#1F2340", border: `1px solid ${accent}55` }}
+    >
+      <span
+        className="text-xs w-6 h-6 rounded-full flex items-center justify-center font-semibold"
+        style={{ background: accent, color: "#171226" }}
+      >
+        {order}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function SpinOverlay({ label, spinNum }) {
+  return (
+    <div
+      className="fixed inset-0 flex items-center justify-center z-50"
+      style={{ background: "rgba(15,17,32,0.85)" }}
+    >
+      <div className="text-center">
+        <div
+          className="w-32 h-32 rounded-full mx-auto flex items-center justify-center relative mb-4"
+          style={{ border: "3px dashed #E8B94D" }}
+        >
+          <div
+            className="absolute inset-0 rounded-full"
+            style={{ border: "3px solid transparent", borderTopColor: "#E8B94D", animation: "spin-ring 0.6s linear infinite" }}
+          />
+          <span className="font-display font-bold text-4xl" style={{ color: "#E8B94D" }}>
+            {spinNum}
+          </span>
+        </div>
+        <p className="text-sm" style={{ color: "#C9CBE0" }}>{label} 추첨 중...</p>
+      </div>
+    </div>
+  );
+}
+
+function ResultPopup({ catKey, item, onClose }) {
+  const cat = CATS.find((c) => c.key === catKey);
+  const isGroup = cat?.kind === "group";
+
+  return (
+    <div
+      className="fixed inset-0 flex items-center justify-center z-[70]"
+      style={{ background: "#0F1120" }}
+    >
+      <button
+        onClick={onClose}
+        className="absolute top-6 right-6 w-12 h-12 rounded-full flex items-center justify-center transition hover:brightness-125 z-10"
+        style={{ background: "#1F2340", color: "#C9CBE0", border: "1px solid #2A2F4D" }}
+      >
+        <X size={22} />
+      </button>
+
+      <div className="popup-pop w-full h-full flex flex-col items-center justify-center px-6 text-center">
+        <p
+          className="font-semibold mb-2 tracking-wide"
+          style={{ color: cat.accent, fontSize: "clamp(0.9rem, 2.2vw, 1.3rem)" }}
+        >
+          {cat.label} · 당첨
+        </p>
+
+        {isGroup ? (
+          <div className="w-full">
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <span className="w-4 h-4 rounded-full" style={{ background: item.color }} />
+              <span style={{ color: "#8E92B2", fontSize: "clamp(0.9rem, 2vw, 1.2rem)" }}>그룹</span>
+            </div>
+            <div
+              className="font-display font-bold leading-[0.95]"
+              style={{
+                color: "#F3F1EA",
+                fontSize: "clamp(4rem, 20vw, 14rem)",
+                wordBreak: "keep-all",
+              }}
+            >
+              {item.numbers.join(", ")}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="font-display font-bold leading-none"
+            style={{ color: "#F3F1EA", fontSize: "min(58vw, 62vh)" }}
+          >
+            {item.number}
+          </div>
+        )}
+
+        <p className="mt-6" style={{ color: "#8E92B2", fontSize: "clamp(1rem, 2.4vw, 1.4rem)" }}>
+          🎉 뽑혔습니다!
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ExcludedItemPopup({ item, onClose }) {
+  const isGroup = item.kind === "group";
+  const accent = "#FF6B6B";
+
+  return (
+    <div
+      className="fixed inset-0 flex items-center justify-center z-[70]"
+      style={{ background: "#0F1120" }}
+    >
+      <button
+        onClick={onClose}
+        className="absolute top-6 right-6 w-12 h-12 rounded-full flex items-center justify-center transition hover:brightness-125 z-10"
+        style={{ background: "#1F2340", color: "#C9CBE0", border: "1px solid #2A2F4D" }}
+      >
+        <X size={22} />
+      </button>
+
+      <div className="popup-pop w-full h-full flex flex-col items-center justify-center px-6 text-center">
+        {isGroup ? (
+          <div className="w-full">
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <span className="w-4 h-4 rounded-full" style={{ background: item.color }} />
+              <span style={{ color: "#8E92B2", fontSize: "clamp(0.9rem, 2vw, 1.2rem)" }}>그룹</span>
+            </div>
+            <div
+              className="font-display font-bold leading-[0.95]"
+              style={{
+                color: "#F3F1EA",
+                fontSize: "clamp(4rem, 20vw, 14rem)",
+                wordBreak: "keep-all",
+              }}
+            >
+              {item.numbers.join(", ")}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="font-display font-bold leading-none"
+            style={{ color: "#F3F1EA", fontSize: "min(58vw, 62vh)" }}
+          >
+            {item.number}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Confetti() {
+  const pieces = useMemo(() => {
+    const colors = ["#E8B94D", "#8B7FE8", "#5EC8D8", "#F2789F", "#7FD88B"];
+    return Array.from({ length: 40 }).map((_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      delay: Math.random() * 0.6,
+      duration: 1.6 + Math.random() * 1.2,
+      color: colors[i % colors.length],
+      size: 6 + Math.random() * 6,
+    }));
+  }, []);
+
+  return (
+    <div className="fixed inset-0 pointer-events-none z-[60] overflow-hidden">
+      {pieces.map((p) => (
+        <span
+          key={p.id}
+          style={{
+            position: "absolute",
+            left: `${p.left}%`,
+            top: "-5%",
+            width: p.size,
+            height: p.size * 0.4,
+            background: p.color,
+            animation: `confetti-fall ${p.duration}s ease-in ${p.delay}s forwards`,
+            borderRadius: 2,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<LotteryDrawApp />);
+
+    </script>
+
+    <!-- Manually compile the JSX above using the classic runtime (React.createElement),
+         then run it. This avoids Babel's default "automatic" runtime, which would
+         inject `import ... from "react/jsx-runtime"` — invalid outside a module. -->
+    <script>
+      (function () {
+        var source = document.getElementById("app-source").textContent;
+        var compiled = Babel.transform(source, {
+          presets: [["react", { runtime: "classic" }]],
+        }).code;
+        var script = document.createElement("script");
+        script.text = compiled;
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>
